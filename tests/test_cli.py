@@ -43,6 +43,23 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("info <file>", result.stdout)
 
+    def test_viewer_survives_a_broken_stderr_pipe(self):
+        environment = dict(os.environ, HOME=self.home, QT_QPA_PLATFORM="offscreen",
+                           QT_FFMPEG_DEBUG="1", QT_LOGGING_TO_CONSOLE="1",
+                           QT_LOGGING_RULES="qt.multimedia.ffmpeg*=true",
+                           XDG_CONFIG_HOME=os.path.join(self.home, "config"),
+                           XDG_STATE_HOME=os.path.join(self.home, "state"))
+        reader, writer = os.pipe()
+        os.close(reader)
+        with os.fdopen(writer, "w") as stderr:
+            viewer = subprocess.Popen([OMAVIEW, "open", self.clip], stderr=stderr, env=environment)
+        try:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                viewer.wait(timeout=3)
+        finally:
+            viewer.kill()
+            viewer.wait()
+
     def test_info_as_json(self):
         result = run("info", self.clip, "--json", home=self.home)
         self.assertEqual(result.returncode, 0, result.stderr)
